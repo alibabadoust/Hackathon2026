@@ -48,7 +48,8 @@
         {
           "photosPermission": "ChromaGuide needs photo library access so you can select outfit photos for analysis."
         }
-      ]
+      ],
+      "expo-speech-recognition"
     ],
     "extra": {
       "eas": {

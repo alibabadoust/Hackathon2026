@@ -17,11 +17,13 @@ import {
   ActivityIndicator,
   AccessibilityInfo,
   Image,
+  TouchableWithoutFeedback,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import * as Speech from 'expo-speech';
+import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 
 // ── Config ──────────────────────────────────────────────────────
 // Replace this with your Railway URL after deploying
@@ -37,6 +39,7 @@ export default function CameraScreen() {
   const [capturedUri, setCapturedUri] = useState(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isVoiceListening, setIsVoiceListening] = useState(false);
 
   const cameraRef = useRef(null);
 
@@ -168,6 +171,13 @@ export default function CameraScreen() {
       announceToScreenReader('Camera is not ready yet. Please wait a moment.');
       return;
     }
+    
+    // Stop voice listening if taking a picture
+    if (isVoiceListening) {
+      ExpoSpeechRecognitionModule.stop();
+      setIsVoiceListening(false);
+    }
+
     announceToScreenReader('Taking photo now.');
     try {
       const photo = await cameraRef.current.takePictureAsync({
@@ -182,7 +192,41 @@ export default function CameraScreen() {
       Alert.alert('Camera Error', 'Failed to capture photo. Please try again.');
       announceToScreenReader('Failed to capture photo.');
     }
-  }, [cameraReady, uploadImage, announceToScreenReader]);
+  }, [cameraReady, uploadImage, announceToScreenReader, isVoiceListening]);
+
+  // ── Voice Recognition ───────────────────────
+  useSpeechRecognitionEvent("result", (ev) => {
+    const text = ev.results[0]?.transcript?.toLowerCase() || "";
+    if (text.includes("take picture") || text.includes("capture") || text.includes("take a picture")) {
+      handleCapture();
+    }
+  });
+
+  const toggleVoiceListening = async () => {
+    if (isVoiceListening) {
+      await ExpoSpeechRecognitionModule.stop();
+      setIsVoiceListening(false);
+      speakText("Voice commands deactivated.");
+    } else {
+      const { status } = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (status !== 'granted') {
+        speakText("Microphone permission is required.");
+        return;
+      }
+      setIsVoiceListening(true);
+      speakText("Listening. Say take picture to capture your outfit.");
+      try {
+        await ExpoSpeechRecognitionModule.start({
+          lang: 'en-US',
+          interimResults: true,
+          continuous: true,
+        });
+      } catch (err) {
+        console.warn("Speech recognition error:", err);
+        setIsVoiceListening(false);
+      }
+    }
+  };
 
   // ── Gallery picker ──────────────────────────
   const handlePickImage = useCallback(async () => {
@@ -259,11 +303,13 @@ export default function CameraScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        accessible={false}
-        showsVerticalScrollIndicator={false}
-      >
+      <TouchableWithoutFeedback onPress={toggleVoiceListening}>
+        <View style={{ flex: 1 }}>
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            accessible={false}
+            showsVerticalScrollIndicator={false}
+          >
         {/* ── Header ──────────────────────────── */}
         <Animated.View
           style={[
@@ -369,6 +415,22 @@ export default function CameraScreen() {
           </TouchableOpacity>
         </View>
 
+        {/* ── Voice Control Toggle ────────────── */}
+        {!capturedUri && (
+          <TouchableOpacity
+            style={[styles.voiceButton, isVoiceListening && styles.voiceButtonActive]}
+            onPress={toggleVoiceListening}
+            accessible
+            accessibilityRole="switch"
+            accessibilityLabel="Toggle voice commands"
+            accessibilityState={{ checked: isVoiceListening }}
+          >
+            <Text style={styles.voiceButtonText}>
+              {isVoiceListening ? '🎙️ Listening (Say "Take picture")' : '🎤 Enable Voice Commands'}
+            </Text>
+          </TouchableOpacity>
+        )}
+
         {/* ── Zero-G Toggle ───────────────────── */}
         <TouchableOpacity
           style={[styles.zeroGButton, zeroGMode && styles.zeroGButtonActive]}
@@ -462,7 +524,9 @@ export default function CameraScreen() {
         >
           Built with ♿ accessibility first
         </Text>
-      </ScrollView>
+          </ScrollView>
+        </View>
+      </TouchableWithoutFeedback>
     </SafeAreaView>
   );
 }
@@ -621,6 +685,26 @@ const styles = StyleSheet.create({
   },
   zeroGButtonText: {
     color: '#E0D4FF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+
+  voiceButton: {
+    backgroundColor: '#1E1740',
+    paddingVertical: 16,
+    borderRadius: 16,
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#7C3AED',
+    marginBottom: 20,
+    minHeight: 52,
+  },
+  voiceButtonActive: {
+    backgroundColor: '#DC2626',
+    borderColor: '#EF4444',
+  },
+  voiceButtonText: {
+    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
   },
