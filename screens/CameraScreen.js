@@ -43,6 +43,7 @@ export default function CameraScreen() {
   const [pendingVoiceCapture, setPendingVoiceCapture] = useState(false);
 
   const cameraRef = useRef(null);
+  const isCapturingRef = useRef(false);
 
   // ── Floating animation for Zero-G mode ──────
   const floatAnim = useRef(new Animated.Value(0)).current;
@@ -182,11 +183,14 @@ export default function CameraScreen() {
 
   // ── Camera capture ──────────────────────────
   const handleCapture = useCallback(async () => {
+    if (isCapturingRef.current) return;
     if (!cameraRef.current || !cameraReady) {
       announceToScreenReader('Camera is not ready yet. Please wait a moment.');
       return;
     }
     
+    isCapturingRef.current = true;
+
     // Stop voice listening if taking a picture
     if (isVoiceListening) {
       ExpoSpeechRecognitionModule.stop();
@@ -206,13 +210,21 @@ export default function CameraScreen() {
       console.error('Camera capture error:', err);
       Alert.alert('Camera Error', 'Failed to capture photo. Please try again.');
       announceToScreenReader('Failed to capture photo.');
+    } finally {
+      isCapturingRef.current = false;
     }
   }, [cameraReady, uploadImage, announceToScreenReader, isVoiceListening]);
 
   // ── Voice Recognition ───────────────────────
   useSpeechRecognitionEvent("result", (ev) => {
+    if (isCapturingRef.current || isAnalyzing) return;
+    
     const text = ev.results[0]?.transcript?.toLowerCase() || "";
     if (text.includes("take picture") || text.includes("capture") || text.includes("take a picture")) {
+      // Immediately stop listening to prevent multiple triggers from interim results
+      ExpoSpeechRecognitionModule.stop();
+      setIsVoiceListening(false);
+      
       // If we are looking at a captured photo, reset first and queue the capture
       if (capturedUri) {
         setPendingVoiceCapture(true);
