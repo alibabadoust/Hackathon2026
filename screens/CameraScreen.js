@@ -17,7 +17,7 @@ import {
   ActivityIndicator,
   AccessibilityInfo,
   Image,
-  TouchableWithoutFeedback,
+  Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -300,7 +300,7 @@ export default function CameraScreen() {
     lastTapRef.current = now;
 
     if (capturedUri) {
-      // Photo is taken -> require double tap to reset and start voice command
+      // Photo is taken
       if (isDoubleTap) {
         handleReset();
         setTimeout(() => {
@@ -308,6 +308,11 @@ export default function CameraScreen() {
             toggleVoiceListening();
           }
         }, 150);
+      } else {
+        // Single tap when photo is taken: turn off voice if it's currently listening
+        if (isVoiceListening) {
+          toggleVoiceListening();
+        }
       }
     } else {
       // No photo -> single tap toggles voice (prevent double triggering)
@@ -362,13 +367,12 @@ export default function CameraScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <TouchableWithoutFeedback onPress={handleScreenTap}>
-        <View style={{ flex: 1 }}>
-          <ScrollView
-            contentContainerStyle={styles.scrollContent}
-            accessible={false}
-            showsVerticalScrollIndicator={false}
-          >
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        accessible={false}
+        showsVerticalScrollIndicator={false}
+      >
+        <Pressable onPress={handleScreenTap} style={{ flex: 1 }}>
         {/* ── Header ──────────────────────────── */}
         <Animated.View
           style={[
@@ -591,9 +595,8 @@ export default function CameraScreen() {
         >
           Built with ♿ accessibility first
         </Text>
-          </ScrollView>
-        </View>
-      </TouchableWithoutFeedback>
+        </Pressable>
+      </ScrollView>
     </SafeAreaView>
   );
 }
