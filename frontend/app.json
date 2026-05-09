@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "ChromaGuide",
+    "name": "Audio Fashion",
     "slug": "chromaguide",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -15,9 +15,9 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "ChromaGuide needs camera access to photograph your outfit for color and style analysis.",
-        "NSPhotoLibraryUsageDescription": "ChromaGuide needs photo library access so you can select outfit photos for analysis.",
-        "NSMicrophoneUsageDescription": "ChromaGuide may need microphone access for video capture."
+        "NSCameraUsageDescription": "Audio Fashion needs camera access to photograph your outfit for color and style analysis.",
+        "NSPhotoLibraryUsageDescription": "Audio Fashion needs photo library access so you can select outfit photos for analysis.",
+        "NSMicrophoneUsageDescription": "Audio Fashion may need microphone access for video capture."
       }
     },
     "android": {
@@ -40,13 +40,13 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "ChromaGuide needs camera access to photograph your outfit for color and style analysis."
+          "cameraPermission": "Audio Fashion needs camera access to photograph your outfit for color and style analysis."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "ChromaGuide needs photo library access so you can select outfit photos for analysis."
+          "photosPermission": "Audio Fashion needs photo library access so you can select outfit photos for analysis."
         }
       ],
       "expo-speech-recognition"

@@ -1,5 +1,5 @@
 /**
- * CameraScreen.js — ChromaGuide Main Camera & Upload Screen
+ * CameraScreen.js — Audio Fashion Main Camera & Upload Screen
  * ===========================================================
  * Core screen with full VoiceOver / TalkBack accessibility.
  * TTS is handled on-device via expo-speech (free, no API key needed).
@@ -171,7 +171,7 @@ export default function CameraScreen() {
       console.error('Upload error:', err);
       Alert.alert(
         'Connection Error',
-        'Could not reach the ChromaGuide server. Please check your internet connection and try again.'
+        'Could not reach the Audio Fashion server. Please check your internet connection and try again.'
       );
       announceToScreenReader(
         'Connection error. Could not reach the server. Please check your internet.'
@@ -345,10 +345,10 @@ export default function CameraScreen() {
         <View style={styles.centered}>
           <Text style={styles.appIcon}>👔</Text>
           <Text style={styles.title} accessible accessibilityRole="header">
-            ChromaGuide
+            Audio Fashion
           </Text>
           <Text style={styles.permissionText} accessible accessibilityRole="text">
-            ChromaGuide needs camera access to photograph your outfit and analyze its colors and style compatibility.
+            Audio Fashion needs camera access to photograph your outfit and analyze its colors and style compatibility.
           </Text>
           <TouchableOpacity
             style={styles.primaryButton}
@@ -386,11 +386,11 @@ export default function CameraScreen() {
             accessibilityRole="header"
             accessibilityLabel={
               zeroGMode
-                ? 'ChromaGuide. Zero Gravity Mode is active.'
-                : 'ChromaGuide. Your accessible outfit assistant.'
+                ? 'Audio Fashion. Zero Gravity Mode is active.'
+                : 'Audio Fashion. Your accessible outfit assistant.'
             }
           >
-            {zeroGMode ? '🛸 ChromaGuide' : '👔 ChromaGuide'}
+            {zeroGMode ? '🛸 Audio Fashion' : '👔 Audio Fashion'}
           </Text>
           <Text style={styles.subtitle} accessible accessibilityRole="text">
             {zeroGMode
@@ -591,7 +591,7 @@ export default function CameraScreen() {
           style={styles.footer}
           accessible
           accessibilityRole="text"
-          accessibilityLabel="ChromaGuide, built for accessibility"
+          accessibilityLabel="Audio Fashion, built for accessibility"
         >
           Built with ♿ accessibility first
         </Text>
