@@ -40,6 +40,7 @@ export default function CameraScreen() {
   const [cameraReady, setCameraReady] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isVoiceListening, setIsVoiceListening] = useState(false);
+  const [pendingVoiceCapture, setPendingVoiceCapture] = useState(false);
 
   const cameraRef = useRef(null);
 
@@ -92,16 +93,30 @@ export default function CameraScreen() {
   }, []);
 
   // ── Speak text using on-device TTS (free!) ──
-  const speakText = useCallback(async (text) => {
+  const speakText = useCallback((text, autoListenAfter = false) => {
     try {
       // Stop any currently playing speech
-      await Speech.stop();
+      Speech.stop();
       setIsSpeaking(true);
       Speech.speak(text, {
         language: 'en-US',
         pitch: 1.0,
         rate: 0.9,
-        onDone: () => setIsSpeaking(false),
+        onDone: async () => {
+          setIsSpeaking(false);
+          if (autoListenAfter) {
+            setTimeout(async () => {
+              Speech.speak("Ready. Say take picture for a new photo.", { language: 'en-US' });
+              try {
+                const { status } = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+                if (status === 'granted') {
+                  setIsVoiceListening(true);
+                  await ExpoSpeechRecognitionModule.start({ lang: 'en-US', continuous: true, interimResults: true });
+                }
+              } catch (e) {}
+            }, 500);
+          }
+        },
         onError: () => setIsSpeaking(false),
         onStopped: () => setIsSpeaking(false),
       });
@@ -145,8 +160,8 @@ export default function CameraScreen() {
       if (data.success) {
         setAnalysisResult(data);
         announceToScreenReader('Analysis complete. ' + data.analysis_text);
-        // Auto-speak the result using free on-device TTS
-        await speakText(data.analysis_text);
+        // Auto-speak the result and then auto-listen for the next voice command
+        speakText(data.analysis_text, true);
       } else {
         Alert.alert('Analysis Error', data.error);
         announceToScreenReader('Analysis failed. ' + data.error);
@@ -198,7 +213,13 @@ export default function CameraScreen() {
   useSpeechRecognitionEvent("result", (ev) => {
     const text = ev.results[0]?.transcript?.toLowerCase() || "";
     if (text.includes("take picture") || text.includes("capture") || text.includes("take a picture")) {
-      handleCapture();
+      // If we are looking at a captured photo, reset first and queue the capture
+      if (capturedUri) {
+        setPendingVoiceCapture(true);
+        handleReset();
+      } else {
+        handleCapture();
+      }
     }
   });
 
@@ -386,7 +407,15 @@ export default function CameraScreen() {
               ref={cameraRef}
               style={styles.camera}
               facing="back"
-              onCameraReady={() => setCameraReady(true)}
+              onCameraReady={() => {
+                setCameraReady(true);
+                if (pendingVoiceCapture) {
+                  setPendingVoiceCapture(false);
+                  setTimeout(() => {
+                    handleCapture();
+                  }, 800); // Give camera a moment to focus before snapping
+                }
+              }}
             />
             <View style={styles.cameraOverlay}>
               <View style={styles.cameraGuide} />
