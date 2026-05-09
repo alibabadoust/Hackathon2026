@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "ChromaGuide",
+    "slug": "chromaguide",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0F0B1E"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "ChromaGuide needs camera access to photograph your outfit for color and style analysis.",
+        "NSPhotoLibraryUsageDescription": "ChromaGuide needs photo library access so you can select outfit photos for analysis.",
+        "NSMicrophoneUsageDescription": "ChromaGuide may need microphone access for video capture."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0F0B1E"
+      },
+      "edgeToEdgeEnabled": true,
+      "package": "com.chromaguide.app",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "ChromaGuide needs camera access to photograph your outfit for color and style analysis."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "ChromaGuide needs photo library access so you can select outfit photos for analysis."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "a0cd69c2-bd29-4a0c-98c9-e70cfea7f5c2"
+      }
+    },
+    "owner": "alibabas"
+  }
+}
