@@ -1,16 +1,8 @@
 /**
  * CameraScreen.js — ChromaGuide Main Camera & Upload Screen
  * ===========================================================
- * Ali's Task: Core screen with full VoiceOver / TalkBack accessibility.
- *
- * Accessibility features (20 pts):
- *  - Every interactive element has accessible, accessibilityLabel, accessibilityHint
- *  - accessibilityRole on all buttons, headers, text, switches
- *  - accessibilityState tracks disabled/checked states
- *  - Live announcements via AccessibilityInfo.announceForAccessibility()
- *  - Unique nativeID on every interactive element for testing
- *  - Camera preview has descriptive label for screen readers
- *  - Results auto-announced and auto-played as audio
+ * Core screen with full VoiceOver / TalkBack accessibility.
+ * TTS is handled on-device via expo-speech (free, no API key needed).
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
@@ -24,23 +16,16 @@ import {
   Animated,
   ActivityIndicator,
   AccessibilityInfo,
-  Platform,
   Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
-import { Audio } from 'expo-av';
+import * as Speech from 'expo-speech';
 
 // ── Config ──────────────────────────────────────────────────────
-// In development, point to your local Flask server.
-// For physical devices, replace 'localhost' with your computer's local IP.
-const API_BASE_URL = __DEV__
-  ? 'http://10.0.2.2:5000' // Android emulator → host machine
-  : 'https://your-production-url.railway.app';
-
-// For iOS simulator, use 'http://localhost:5000' instead.
-// For physical device testing, use your machine's LAN IP e.g. 'http://192.168.1.X:5000'
+// Replace this with your Railway URL after deploying
+const API_BASE_URL = 'https://chromaguide-api.onrender.com';
 
 // ── Component ───────────────────────────────────────────────────
 export default function CameraScreen() {
@@ -51,9 +36,9 @@ export default function CameraScreen() {
   const [analysisResult, setAnalysisResult] = useState(null);
   const [capturedUri, setCapturedUri] = useState(null);
   const [cameraReady, setCameraReady] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
 
   const cameraRef = useRef(null);
-  const soundRef = useRef(null);
 
   // ── Floating animation for Zero-G mode ──────
   const floatAnim = useRef(new Animated.Value(0)).current;
@@ -91,18 +76,42 @@ export default function CameraScreen() {
     };
   }, [zeroGMode]);
 
-  // ── Cleanup audio on unmount ────────────────
+  // ── Cleanup speech on unmount ────────────────
   useEffect(() => {
     return () => {
-      if (soundRef.current) {
-        soundRef.current.unloadAsync();
-      }
+      Speech.stop();
     };
   }, []);
 
   // ── Screen reader announcements ─────────────
   const announceToScreenReader = useCallback((message) => {
     AccessibilityInfo.announceForAccessibility(message);
+  }, []);
+
+  // ── Speak text using on-device TTS (free!) ──
+  const speakText = useCallback(async (text) => {
+    try {
+      // Stop any currently playing speech
+      await Speech.stop();
+      setIsSpeaking(true);
+      Speech.speak(text, {
+        language: 'en-US',
+        pitch: 1.0,
+        rate: 0.9,
+        onDone: () => setIsSpeaking(false),
+        onError: () => setIsSpeaking(false),
+        onStopped: () => setIsSpeaking(false),
+      });
+    } catch (err) {
+      console.warn('Speech failed:', err);
+      setIsSpeaking(false);
+    }
+  }, []);
+
+  // ── Stop speaking ───────────────────────────
+  const stopSpeaking = useCallback(async () => {
+    await Speech.stop();
+    setIsSpeaking(false);
   }, []);
 
   // ── Upload image to backend ─────────────────
@@ -132,10 +141,9 @@ export default function CameraScreen() {
 
       if (data.success) {
         setAnalysisResult(data);
-        // Announce the full result to screen reader
         announceToScreenReader('Analysis complete. ' + data.analysis_text);
-        // Auto-play the audio description
-        await playAudio(`${API_BASE_URL}${data.audio_url}`);
+        // Auto-speak the result using free on-device TTS
+        await speakText(data.analysis_text);
       } else {
         Alert.alert('Analysis Error', data.error);
         announceToScreenReader('Analysis failed. ' + data.error);
@@ -152,31 +160,7 @@ export default function CameraScreen() {
     } finally {
       setIsAnalyzing(false);
     }
-  }, [zeroGMode, announceToScreenReader]);
-
-  // ── Audio playback ──────────────────────────
-  const playAudio = useCallback(async (url) => {
-    try {
-      // Unload previous sound if any
-      if (soundRef.current) {
-        await soundRef.current.unloadAsync();
-        soundRef.current = null;
-      }
-      // Configure audio session for accessibility
-      await Audio.setAudioModeAsync({
-        playsInSilentModeIOS: true, // Critical for accessibility — plays even in silent mode
-        staysActiveInBackground: false,
-        shouldDuckAndroid: true,
-      });
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: url },
-        { shouldPlay: true }
-      );
-      soundRef.current = sound;
-    } catch (err) {
-      console.warn('Audio playback failed:', err);
-    }
-  }, []);
+  }, [zeroGMode, announceToScreenReader, speakText]);
 
   // ── Camera capture ──────────────────────────
   const handleCapture = useCallback(async () => {
@@ -223,6 +207,8 @@ export default function CameraScreen() {
 
   // ── Reset / take new photo ──────────────────
   const handleReset = useCallback(() => {
+    Speech.stop();
+    setIsSpeaking(false);
     setAnalysisResult(null);
     setCapturedUri(null);
     announceToScreenReader('Ready to take a new photo.');
@@ -232,18 +218,12 @@ export default function CameraScreen() {
   // RENDER
   // ═══════════════════════════════════════════════════════════════
 
-  // ── Permission loading ──────────────────────
   if (!permission) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.centered}>
           <ActivityIndicator size="large" color="#A78BFA" />
-          <Text
-            style={styles.loadingText}
-            accessible={true}
-            accessibilityRole="text"
-            accessibilityLabel="Loading camera permissions"
-          >
+          <Text style={styles.loadingText} accessible accessibilityRole="text">
             Loading...
           </Text>
         </View>
@@ -251,35 +231,23 @@ export default function CameraScreen() {
     );
   }
 
-  // ── Permission not granted ──────────────────
   if (!permission.granted) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.centered}>
           <Text style={styles.appIcon}>👔</Text>
-          <Text
-            style={styles.title}
-            accessible={true}
-            accessibilityRole="header"
-            accessibilityLabel="ChromaGuide needs your permission"
-          >
+          <Text style={styles.title} accessible accessibilityRole="header">
             ChromaGuide
           </Text>
-          <Text
-            style={styles.permissionText}
-            accessible={true}
-            accessibilityRole="text"
-            accessibilityLabel="Camera permission is required. ChromaGuide needs to see your outfit to analyze colors and style."
-          >
+          <Text style={styles.permissionText} accessible accessibilityRole="text">
             ChromaGuide needs camera access to photograph your outfit and analyze its colors and style compatibility.
           </Text>
           <TouchableOpacity
             style={styles.primaryButton}
             onPress={requestPermission}
-            accessible={true}
+            accessible
             accessibilityRole="button"
             accessibilityLabel="Grant camera permission"
-            accessibilityHint="Opens the system dialog to allow camera access"
             nativeID="btn-grant-permission"
           >
             <Text style={styles.primaryButtonText}>📷 Grant Camera Access</Text>
@@ -289,7 +257,6 @@ export default function CameraScreen() {
     );
   }
 
-  // ── Main Screen ─────────────────────────────
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView
@@ -306,7 +273,7 @@ export default function CameraScreen() {
         >
           <Text
             style={styles.title}
-            accessible={true}
+            accessible
             accessibilityRole="header"
             accessibilityLabel={
               zeroGMode
@@ -316,11 +283,7 @@ export default function CameraScreen() {
           >
             {zeroGMode ? '🛸 ChromaGuide' : '👔 ChromaGuide'}
           </Text>
-          <Text
-            style={styles.subtitle}
-            accessible={true}
-            accessibilityRole="text"
-          >
+          <Text style={styles.subtitle} accessible accessibilityRole="text">
             {zeroGMode
               ? 'Zero-G Fashion Analysis Active'
               : 'Your Accessible Outfit Assistant'}
@@ -329,10 +292,9 @@ export default function CameraScreen() {
 
         {/* ── Camera / Preview ────────────────── */}
         {capturedUri ? (
-          // Show captured image preview
           <View
             style={styles.cameraContainer}
-            accessible={true}
+            accessible
             accessibilityLabel="Captured outfit photo preview"
             accessibilityRole="image"
           >
@@ -343,12 +305,10 @@ export default function CameraScreen() {
             />
           </View>
         ) : (
-          // Live camera view
           <View
             style={styles.cameraContainer}
-            accessible={true}
+            accessible
             accessibilityLabel="Live camera preview. Point your camera at your outfit."
-            accessibilityHint="The camera is active and showing what is in front of you. Use the capture button below to take a photo."
           >
             <CameraView
               ref={cameraRef}
@@ -356,7 +316,6 @@ export default function CameraScreen() {
               facing="back"
               onCameraReady={() => setCameraReady(true)}
             />
-            {/* Camera overlay guide */}
             <View style={styles.cameraOverlay}>
               <View style={styles.cameraGuide} />
               <Text style={styles.cameraGuideText}>
@@ -369,28 +328,24 @@ export default function CameraScreen() {
         {/* ── Action Buttons ──────────────────── */}
         <View style={styles.buttonRow}>
           {capturedUri && analysisResult ? (
-            // After analysis — show "New Photo" button
             <TouchableOpacity
               style={[styles.captureButton, { backgroundColor: '#059669' }]}
               onPress={handleReset}
-              accessible={true}
+              accessible
               accessibilityRole="button"
               accessibilityLabel="Take a new photo"
-              accessibilityHint="Clears the current result and returns to camera view"
               nativeID="btn-new-photo"
             >
               <Text style={styles.captureButtonText}>📸 New Photo</Text>
             </TouchableOpacity>
           ) : (
-            // Default — capture button
             <TouchableOpacity
               style={[styles.captureButton, isAnalyzing && styles.disabledButton]}
               onPress={handleCapture}
               disabled={isAnalyzing}
-              accessible={true}
+              accessible
               accessibilityRole="button"
               accessibilityLabel={isAnalyzing ? 'Analyzing outfit, please wait' : 'Take photo of outfit'}
-              accessibilityHint="Captures a photo and sends it for color and style analysis"
               accessibilityState={{ disabled: isAnalyzing }}
               nativeID="btn-capture"
             >
@@ -400,15 +355,13 @@ export default function CameraScreen() {
             </TouchableOpacity>
           )}
 
-          {/* Gallery Button */}
           <TouchableOpacity
             style={[styles.secondaryButton, isAnalyzing && styles.disabledButton]}
             onPress={handlePickImage}
             disabled={isAnalyzing}
-            accessible={true}
+            accessible
             accessibilityRole="button"
             accessibilityLabel="Choose photo from gallery"
-            accessibilityHint="Opens your photo library to select an outfit image for analysis"
             accessibilityState={{ disabled: isAnalyzing }}
             nativeID="btn-gallery"
           >
@@ -418,23 +371,19 @@ export default function CameraScreen() {
 
         {/* ── Zero-G Toggle ───────────────────── */}
         <TouchableOpacity
-          style={[
-            styles.zeroGButton,
-            zeroGMode && styles.zeroGButtonActive,
-          ]}
+          style={[styles.zeroGButton, zeroGMode && styles.zeroGButtonActive]}
           onPress={() => {
             const next = !zeroGMode;
             setZeroGMode(next);
             announceToScreenReader(
               next
-                ? 'Zero Gravity Mode activated. Outfit analysis will now include space safety assessment.'
-                : 'Zero Gravity Mode deactivated. Standard outfit analysis restored.'
+                ? 'Zero Gravity Mode activated.'
+                : 'Zero Gravity Mode deactivated.'
             );
           }}
-          accessible={true}
+          accessible
           accessibilityRole="switch"
           accessibilityLabel="Toggle Zero-G Mode"
-          accessibilityHint="When enabled, outfit analysis includes zero-gravity safety and floating hazard warnings"
           accessibilityState={{ checked: zeroGMode }}
           nativeID="btn-zero-g"
         >
@@ -447,7 +396,7 @@ export default function CameraScreen() {
         {isAnalyzing && (
           <View
             style={styles.loadingSection}
-            accessible={true}
+            accessible
             accessibilityLabel="Analyzing your outfit, please wait"
             accessibilityRole="progressbar"
             accessibilityState={{ busy: true }}
@@ -458,9 +407,7 @@ export default function CameraScreen() {
                 ? '🛸 Running Zero-G fashion analysis...'
                 : '🔍 Analyzing your outfit...'}
             </Text>
-            <Text style={styles.loadingSubtext}>
-              This usually takes 5-10 seconds
-            </Text>
+            <Text style={styles.loadingSubtext}>This usually takes 5-10 seconds</Text>
           </View>
         )}
 
@@ -471,37 +418,36 @@ export default function CameraScreen() {
               styles.resultContainer,
               zeroGMode && styles.resultContainerZeroG,
             ]}
-            accessible={true}
+            accessible
             accessibilityRole="summary"
             accessibilityLabel={`Outfit analysis result: ${analysisResult.analysis_text}`}
             nativeID="analysis-result"
           >
-            <Text
-              style={styles.resultTitle}
-              accessible={true}
-              accessibilityRole="header"
-            >
+            <Text style={styles.resultTitle} accessible accessibilityRole="header">
               {zeroGMode ? '🛸 Analysis Result' : '✨ Analysis Result'}
             </Text>
 
-            <Text style={styles.resultText} selectable={true}>
+            <Text style={styles.resultText} selectable>
               {analysisResult.analysis_text}
             </Text>
 
-            {/* Replay Audio */}
+            {/* Speak / Stop Audio Button */}
             <TouchableOpacity
-              style={styles.audioButton}
+              style={[styles.audioButton, isSpeaking && styles.audioButtonActive]}
               onPress={() =>
-                playAudio(`${API_BASE_URL}${analysisResult.audio_url}`)
+                isSpeaking
+                  ? stopSpeaking()
+                  : speakText(analysisResult.analysis_text)
               }
-              accessible={true}
+              accessible
               accessibilityRole="button"
-              accessibilityLabel="Replay audio description of your outfit"
-              accessibilityHint="Plays the spoken version of the outfit analysis again"
+              accessibilityLabel={
+                isSpeaking ? 'Stop speaking' : 'Replay audio description of your outfit'
+              }
               nativeID="btn-replay-audio"
             >
               <Text style={styles.audioButtonText}>
-                🔊 Replay Audio Description
+                {isSpeaking ? '⏹️ Stop Speaking' : '🔊 Replay Audio Description'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -510,7 +456,7 @@ export default function CameraScreen() {
         {/* ── Footer ──────────────────────────── */}
         <Text
           style={styles.footer}
-          accessible={true}
+          accessible
           accessibilityRole="text"
           accessibilityLabel="ChromaGuide, built for accessibility"
         >
@@ -540,7 +486,6 @@ const styles = StyleSheet.create({
     paddingBottom: 50,
   },
 
-  // ── Header ──────────────────────
   header: {
     alignItems: 'center',
     marginBottom: 20,
@@ -563,7 +508,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-  // ── Permission ──────────────────
   permissionText: {
     fontSize: 17,
     color: '#C4B5E3',
@@ -572,7 +516,6 @@ const styles = StyleSheet.create({
     lineHeight: 26,
   },
 
-  // ── Camera ──────────────────────
   cameraContainer: {
     height: 380,
     borderRadius: 24,
@@ -606,7 +549,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-  // ── Buttons ─────────────────────
   buttonRow: {
     flexDirection: 'row',
     gap: 12,
@@ -618,7 +560,6 @@ const styles = StyleSheet.create({
     paddingVertical: 18,
     borderRadius: 16,
     alignItems: 'center',
-    // Minimum touch target for accessibility (44x44 points)
     minHeight: 52,
   },
   captureButtonText: {
@@ -659,7 +600,6 @@ const styles = StyleSheet.create({
     opacity: 0.45,
   },
 
-  // ── Zero-G Toggle ───────────────
   zeroGButton: {
     backgroundColor: '#1E1740',
     paddingVertical: 16,
@@ -685,7 +625,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  // ── Loading ─────────────────────
   loadingSection: {
     alignItems: 'center',
     paddingVertical: 24,
@@ -702,7 +641,6 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
 
-  // ── Results ─────────────────────
   resultContainer: {
     backgroundColor: '#1A1333',
     borderRadius: 20,
@@ -738,13 +676,15 @@ const styles = StyleSheet.create({
     marginTop: 18,
     minHeight: 52,
   },
+  audioButtonActive: {
+    backgroundColor: '#DC2626',
+  },
   audioButtonText: {
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
   },
 
-  // ── Footer ──────────────────────
   footer: {
     textAlign: 'center',
     color: '#4B3F72',

@@ -10,9 +10,9 @@
   },
   "dependencies": {
     "expo": "~54.0.33",
-    "expo-av": "~16.0.8",
     "expo-camera": "~17.0.10",
     "expo-image-picker": "~17.0.11",
+    "expo-speech": "~13.1.0",
     "expo-status-bar": "~3.0.9",
     "react": "19.1.0",
     "react-dom": "19.1.0",
