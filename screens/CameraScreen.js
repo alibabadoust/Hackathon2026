@@ -258,6 +258,32 @@ export default function CameraScreen() {
     announceToScreenReader('Ready to take a new photo.');
   }, [announceToScreenReader]);
 
+  // ── Screen Tap Handler (Single vs Double) ────
+  const lastTapRef = useRef(0);
+
+  const handleScreenTap = () => {
+    const now = Date.now();
+    const isDoubleTap = now - lastTapRef.current < 400;
+    lastTapRef.current = now;
+
+    if (capturedUri) {
+      // Photo is taken -> require double tap to reset and start voice command
+      if (isDoubleTap) {
+        handleReset();
+        setTimeout(() => {
+          if (!isVoiceListening) {
+            toggleVoiceListening();
+          }
+        }, 150);
+      }
+    } else {
+      // No photo -> single tap toggles voice (prevent double triggering)
+      if (!isDoubleTap) {
+        toggleVoiceListening();
+      }
+    }
+  };
+
   // ═══════════════════════════════════════════════════════════════
   // RENDER
   // ═══════════════════════════════════════════════════════════════
@@ -303,7 +329,7 @@ export default function CameraScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <TouchableWithoutFeedback onPress={toggleVoiceListening}>
+      <TouchableWithoutFeedback onPress={handleScreenTap}>
         <View style={{ flex: 1 }}>
           <ScrollView
             contentContainerStyle={styles.scrollContent}
